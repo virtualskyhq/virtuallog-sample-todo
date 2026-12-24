@@ -19,10 +19,29 @@ const app = express();
 
 app.use(express.json());
 
-// Request log middleware.
+// The session behind the request's Bearer token, if there is one.
+const findSession = (req: Request): { token: string; session: Session } | undefined => {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) return undefined;
+  const token = header.slice(7);
+  const session = sessions.get(token);
+  return session && { token, session };
+};
+
+// Binds the session to AsyncLocalStorage, so every log call within this request
+// automatically carries userName + sessionId, then logs the request itself.
 app.use((req: Request, _res: Response, next: NextFunction) => {
-  log.info('Request received', { method: req.method, path: req.path });
-  next();
+  const handle = (): void => {
+    log.info('Request received', { method: req.method, path: req.path });
+    next();
+  };
+  const found = findSession(req);
+  if (!found) {
+    handle();
+    return;
+  }
+  const { userName, sessionId } = found.session;
+  storage.run({ userName, sessionId }, handle);
 });
 
 // Auth routes — no token required.
@@ -45,37 +64,24 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
 export type AuthRequest = Request & { auth: Session; token: string };
 
 const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'unauthorized' });
+  const found = findSession(req);
+  if (!found) {
+    res.status(401).json({ error: 'missing, invalid or expired token' });
     return;
   }
-  const token = header.slice(7);
-  const session = sessions.get(token);
-  if (!session) {
-    res.status(401).json({ error: 'invalid or expired token' });
-    return;
-  }
-  (req as AuthRequest).auth = session;
-  (req as AuthRequest).token = token;
+  (req as AuthRequest).auth = found.session;
+  (req as AuthRequest).token = found.token;
   next();
 };
 
-// Runs after requireAuth — binds the session to AsyncLocalStorage so every
-// log call within this request automatically carries userName + sessionId.
-const withContext = (req: Request, _res: Response, next: NextFunction): void => {
-  const { userName, sessionId } = (req as AuthRequest).auth;
-  storage.run({ userName, sessionId }, next);
-};
-
-app.post('/api/auth/logout', requireAuth, withContext, (req: Request, res: Response) => {
+app.post('/api/auth/logout', requireAuth, (req: Request, res: Response) => {
   const { token } = req as AuthRequest;
   sessions.remove(token);
   log.info('User logged out');
   res.status(204).end();
 });
 
-app.use('/api/todos', requireAuth, withContext, createTodoRoutes(db, log));
+app.use('/api/todos', requireAuth, createTodoRoutes(db, log));
 
 // Serve the React build. The Vite build outputs to ../public at repo root.
 app.use(express.static(publicDir));
