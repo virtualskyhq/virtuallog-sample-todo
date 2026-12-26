@@ -48,7 +48,7 @@ VIRTUALLOG_API_KEY=<your_ingestion_key>
 
 The app needs the `.env` file to start, but the values can stay empty: the logs are then printed to the console only. `.env` is gitignored. Identity (`userName` / `sessionId`) is **not** here: you enter it on the login screen (step 4).
 
-> **The key stays on the server.** The browser never sees these two values. It sends its logs to the sample's own server (`POST /api/logs`), which adds the key and passes them on to VirtualLog. A standard VirtualLog install also refuses log requests that come straight from a page on another address (CORS), so use the same pattern in your own app.
+> **The key stays on the server.** The browser never sees these two values. It sends its logs to the sample's own server (`POST /api/logs`), which adds the key and passes them on to VirtualLog. VirtualLog accepts logs straight from a page on any address since version 1.1.2 (older installs refuse them), but then anyone who opens the page can copy the key. Use the same pattern in your own app.
 
 ### 3. Build and run
 
