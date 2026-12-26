@@ -17,6 +17,7 @@ export type Api = {
   remove(id: string): Promise<void>;
   clear(): Promise<void>;
   triggerServerError(): Promise<void>;
+  failNextSave(): Promise<void>;
 };
 
 export const createApi = (logger: BrowserLogger): Api => {
@@ -55,5 +56,6 @@ export const createApi = (logger: BrowserLogger): Api => {
     remove: (id) => request<void>('DELETE', `/todos/${id}`),
     clear: () => request<void>('DELETE', '/todos'),
     triggerServerError: () => request<void>('POST', '/todos/_demo/error'),
+    failNextSave: () => request<void>('POST', '/todos/_demo/fail-next-save'),
   };
 };

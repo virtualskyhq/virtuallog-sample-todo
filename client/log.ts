@@ -1,5 +1,5 @@
 import type { LogPayload } from '../shared/log-events';
-import { getUserName, getSessionId } from './session';
+import { getAccessToken } from './session';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -24,22 +24,6 @@ export type BrowserLogger = {
   warn: (message: string, params?: LogParams) => void;
   error: (message: string, params?: LogParams) => void;
 };
-
-// Connection config is fixed per deployment and read once, here only, from the
-// build-time env (Vite exposes VIRTUALLOG_* — see vite.config.ts envPrefix).
-const DOMAIN = import.meta.env.VIRTUALLOG_ENDPOINT as string | undefined;
-const API_KEY = import.meta.env.VIRTUALLOG_API_KEY as string | undefined;
-
-// Exposed so the UI can show where logs are going.
-export const virtualLogDomain = DOMAIN ?? '';
-
-if (!DOMAIN || !API_KEY) {
-  // One-time heads-up. The app still works; logs just stay in the console.
-  // eslint-disable-next-line no-console
-  console.warn(
-    '[vl] VIRTUALLOG_ENDPOINT / VIRTUALLOG_API_KEY not set in .env — logs will only be printed to the console, not forwarded to VirtualLog.',
-  );
-}
 
 // HH:mm:ss.zzz in the browser's local timezone, for the console line only.
 // The wire payload keeps the full ISO timestamp.
@@ -71,12 +55,6 @@ const emit = (level: LogLevel) => (message: string, params?: LogParams) => {
     module: 'client',
   };
 
-  // Identity is read fresh at send time; omit whatever isn't set.
-  const userName = getUserName();
-  const sessionId = getSessionId();
-  if (userName) payload.userName = userName;
-  if (sessionId) payload.sessionId = sessionId;
-
   const rest = Object.fromEntries(
     Object.entries(payload).filter(([key]) => !CONSOLE_EXCLUDED.has(key)),
   );
@@ -89,15 +67,18 @@ const emit = (level: LogLevel) => (message: string, params?: LogParams) => {
     Object.keys(rest).length ? JSON.stringify(rest) : '',
   );
 
-  if (!DOMAIN || !API_KEY) return;
+  // Before login there is no session to attach the log to.
+  const token = getAccessToken();
+  if (!token) return;
 
-  // fetch + keepalive: survives page unload like sendBeacon but supports the
-  // custom x-api-key header (sendBeacon cannot send headers).
-  fetch(DOMAIN, {
+  // To our own server, which adds the user, the session and the API key, then
+  // passes the log on to VirtualLog. fetch + keepalive survives page unload like
+  // sendBeacon, but can carry the authorization header.
+  fetch('/api/logs', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': API_KEY,
+      authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
     keepalive: true,

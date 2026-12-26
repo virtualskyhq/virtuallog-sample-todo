@@ -48,9 +48,7 @@ VIRTUALLOG_API_KEY=<your_ingestion_key>
 
 The app needs the `.env` file to start, but the values can stay empty: the logs are then printed to the console only. `.env` is gitignored. Identity (`userName` / `sessionId`) is **not** here: you enter it on the login screen (step 4).
 
-> **Browser logs stay in the browser console for now.** The browser sends its logs straight to VirtualLog, and a standard install refuses requests from a page on another address (CORS). The server's logs do arrive.
-
-> **Security note**: the browser logger reads the same two values, so both end up in the public JS bundle. Use a key with the `INGESTION` role, which can only write logs. Anyone who opens the app can still copy that key and send logs with it, so in a real app keep the key on your server and send the browser's logs through your own backend.
+> **The key stays on the server.** The browser never sees these two values. It sends its logs to the sample's own server (`POST /api/logs`), which adds the key and passes them on to VirtualLog. A standard VirtualLog install also refuses log requests that come straight from a page on another address (CORS), so use the same pattern in your own app.
 
 ### 3. Build and run
 
@@ -76,7 +74,7 @@ Open the app — a login screen blocks the UI until you set who you are. Two fie
 | **User Name**          | Any label that identifies who is using the app.                                            |
 | **Browser Session ID** | Paste your `browserSessionId` from VirtualLog to correlate, or click **Generate** for a random 16-char ID. Groups all logs from this browser into one session. |
 
-Both values are kept in memory only, so a page reload asks for them again and every tab can be a different user. The logger reads them on every emit — `userName` + `sessionId` go in the JSON body. The `x-api-key` header and target URL come from the `.env` config (step 2), not the form. Click **Enter app** to start.
+Both values are kept in memory only, so a page reload asks for them again and every tab can be a different user. The server keeps them with the login session and adds `userName` + `sessionId` to every log, its own and the browser's. Click **Enter app** to start.
 
 ### 5. Open VirtualLog and navigate the logs
 
@@ -104,7 +102,7 @@ export type LogPayload = {
 };
 ```
 
-Both `server/log.ts` and `client/log.ts` take a message and an optional object with extra fields. They fill in the wrapper fields and the identity at send time: the browser reads it from `client/session.ts`, the server from the request context (`server/context.ts`):
+Both `server/log.ts` and `client/log.ts` take a message and an optional object with extra fields, and fill in the wrapper fields. The identity is added on the server, from the login session: through the request context (`server/context.ts`) for its own logs, and in `POST /api/logs` for the browser's, so a page can't write logs in another user's name:
 
 ```ts
 log.info('Todo created', { todoId, title });
@@ -112,32 +110,33 @@ log.warn('Validation failed', { field: 'title', reason: 'empty' });
 log.error('API error', { method, path, status, error });
 ```
 
-In the browser console each line prints as `LEVEL  time  message  {…remaining fields}`; over the wire the full `LogPayload` is POSTed to VirtualLog with the `x-api-key` header.
+In the browser console each line prints as `LEVEL  time  message  {…remaining fields}`. The server POSTs the full `LogPayload` to VirtualLog with the `x-api-key` header.
 
 ## Project layout
 
 ```
 shared/log-events.ts       LogPayload: the one shape every log line follows
-server/server.ts           Express app: login, request log, static + API
+server/server.ts           Express app: login, browser logs, request log, static + API
 server/routes.ts           Todo CRUD + /api/todos/_demo/error
 server/sessions.ts         In-memory sessions: access token -> userName + sessionId
 server/context.ts          Request context that carries the identity to the logger
 server/db.ts               In-memory store
-server/log.ts              Server-side logger (POSTs to VirtualLog endpoint)
+server/log.ts              Server-side logger; also passes the browser's logs on to VirtualLog
 client/main.tsx            React entry
 client/App.tsx             LoginGate (identity) + Todo UI + Playground
 client/api.ts              Fetch wrapper: sends the access token, logs API errors
 client/session.ts          Identity kept in memory (userName + sessionId + token)
-client/log.ts              Browser logger: config (domain + key) from env at
-                           init, identity from session.ts at emit, x-api-key header
+client/log.ts              Browser logger: prints to the console and POSTs to
+                           the sample's own server, /api/logs
 ```
 
 ## Playground
 
-Two buttons in the UI to populate VirtualLog quickly:
+Three buttons in the UI to populate VirtualLog quickly:
 
 - **Trigger server error** — calls `POST /api/todos/_demo/error` which returns 500 and logs `Simulated server error`.
 - **Trigger client error** — emits a client-side `Simulated client error` log.
+- **Make the next save fail** — the next todo you add is not saved, as if the database had timed out. The app only shows "Could not save"; the cause is in the `Todo not saved` log.
 
 ## License
 

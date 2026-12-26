@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import log, { virtualLogDomain } from './log';
+import log from './log';
 import {
   hasIdentity,
   saveSession,
@@ -126,6 +126,7 @@ type TodoAppProps = { onLogout: () => void };
 const TodoApp = ({ onLogout }: TodoAppProps) => {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [draft, setDraft] = useState('');
+  const [saveError, setSaveError] = useState('');
   const sessionId = getSessionId();
   const userName = getUserName();
 
@@ -146,12 +147,14 @@ const TodoApp = ({ onLogout }: TodoAppProps) => {
       return;
     }
     log.info('Add todo clicked', { title });
+    setSaveError('');
     try {
       const todo = await api.create(title);
       setTodos((prev) => [todo, ...prev]);
       setDraft('');
     } catch {
       /* logged in api.ts */
+      setSaveError(`Could not save “${title}”. Please try again.`);
     }
   };
 
@@ -188,6 +191,12 @@ const TodoApp = ({ onLogout }: TodoAppProps) => {
     } catch {
       /* expected — server returns 500 on purpose */
     }
+  };
+
+  const failNextSave = () => {
+    api.failNextSave().catch(() => {
+      /* logged in api.ts */
+    });
   };
 
   const triggerClientError = () => {
@@ -229,6 +238,12 @@ const TodoApp = ({ onLogout }: TodoAppProps) => {
           Add
         </button>
       </section>
+
+      {saveError && (
+        <p role="alert" style={styles.saveError}>
+          {saveError}
+        </p>
+      )}
 
       <ul style={styles.list}>
         {todos.map((todo) => (
@@ -283,14 +298,18 @@ const TodoApp = ({ onLogout }: TodoAppProps) => {
           >
             Trigger client error
           </button>
+          <button
+            type="button"
+            style={styles.secondaryButton}
+            onClick={failNextSave}
+          >
+            Make the next save fail
+          </button>
         </div>
       </section>
 
       <footer style={styles.footer}>
-        VirtualLog endpoint:{' '}
-        <code style={styles.code}>
-          {virtualLogDomain || 'not configured (console only)'}
-        </code>
+        Your VirtualLog server is set in the <code style={styles.code}>.env</code> file.
       </footer>
     </div>
   );
@@ -419,6 +438,15 @@ const styles: Record<string, CSSProperties> = {
     display: 'inline-block',
   },
   composeRow: { display: 'flex', gap: 8, marginBottom: 16 },
+  saveError: {
+    margin: '0 0 16px',
+    padding: '10px 12px',
+    background: '#fef2f2',
+    color: '#b91c1c',
+    border: '1px solid #fecaca',
+    borderRadius: 6,
+    fontSize: 14,
+  },
   list: { listStyle: 'none', padding: 0, margin: 0 },
   listItem: {
     display: 'flex',
