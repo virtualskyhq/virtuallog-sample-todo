@@ -2,6 +2,7 @@
   "name": "virtuallog-sample-todo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A simple Todo app demonstrating VirtualLog integration on both server (Node/Express) and browser (React), with typed log events end-to-end.",
   "scripts": {
     "dev:server": "tsx watch --env-file=.env server/server.ts",

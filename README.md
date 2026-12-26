@@ -31,18 +31,26 @@ cd virtuallog-sample-todo
 npm install
 ```
 
-### 2. Configure the VirtualLog connection (`.env`)
+### 2. Connect it to your own VirtualLog (`.env`)
 
-*Where* logs go and the *key* to send them live in a `.env` at the repo root — two variables, one entry per concept. The **server** reads them via `--env-file=.env`; the **browser logger** reads the same two through Vite (`client/vite.config.ts` widens `envPrefix` to `VIRTUALLOG_*`). They're read in exactly one client file — `client/log.ts`. Identity (`userName` / `sessionId`) is **not** here — that's entered on the login screen at runtime (step 4).
+The sample sends its logs to **your own VirtualLog install**. There is no shared server to test against. If you don't have an install yet, follow [Getting started](https://virtuallog.io/getting-started), then create an API key with the `INGESTION` role under **Settings → API Keys**.
 
 ```bash
-VIRTUALLOG_ENDPOINT=https://<your_server>/logs
-VIRTUALLOG_API_KEY=<your_api_key>
+cp .env.example .env
 ```
 
-`.env` is gitignored. Omit it (or leave the values blank) to keep every log in the console only — the app still works, the browser just prints a one-time warning instead of forwarding.
+Fill in the two values. `<Endpoint>` is the `Endpoint` output of your CloudFormation stack:
 
-> **Security note**: because the browser logger reads them, these two values are baked into the JS bundle at build time. For this demo that's intentional — the ingest key is meant to be public (ingestion-only, rate-limited). For a real app with a secret key, keep `envPrefix` at Vite's default and proxy log POSTs through your own backend instead.
+```bash
+VIRTUALLOG_ENDPOINT=<Endpoint>/logs
+VIRTUALLOG_API_KEY=<your_ingestion_key>
+```
+
+The app needs the `.env` file to start, but the values can stay empty: the logs are then printed to the console only. `.env` is gitignored. Identity (`userName` / `sessionId`) is **not** here: you enter it on the login screen (step 4).
+
+> **Browser logs stay in the browser console for now.** The browser sends its logs straight to VirtualLog, and a standard install refuses requests from a page on another address (CORS). The server's logs do arrive.
+
+> **Security note**: the browser logger reads the same two values, so both end up in the public JS bundle. Use a key with the `INGESTION` role, which can only write logs. Anyone who opens the app can still copy that key and send logs with it, so in a real app keep the key on your server and send the browser's logs through your own backend.
 
 ### 3. Build and run
 
@@ -130,3 +138,7 @@ Two buttons in the UI to populate VirtualLog quickly:
 
 - **Trigger server error** — calls `POST /api/todos/_demo/error` which returns 500 and logs `Simulated server error`.
 - **Trigger client error** — emits a client-side `Simulated client error` log.
+
+## License
+
+[MIT](LICENSE). It covers this sample only: VirtualLog itself is a separate, closed-source product.
