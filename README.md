@@ -134,10 +134,11 @@ client/log.ts              Browser logger: config (domain + key) from env at
 
 ## Playground
 
-Two buttons in the UI to populate VirtualLog quickly:
+Three buttons in the UI to populate VirtualLog quickly:
 
 - **Trigger server error** — calls `POST /api/todos/_demo/error` which returns 500 and logs `Simulated server error`.
 - **Trigger client error** — emits a client-side `Simulated client error` log.
+- **Make the next save fail** — the next todo you add is not saved, as if the database had timed out. The app only shows "Could not save"; the cause is in the `Todo not saved` log.
 
 ## License
 

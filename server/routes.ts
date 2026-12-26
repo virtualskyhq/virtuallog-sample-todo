@@ -3,8 +3,14 @@ import type { Db } from './db';
 import type { ServerLogger } from './log';
 import type { AuthRequest } from './server';
 
+// How long the simulated database keeps a failing save waiting
+const DB_TIMEOUT_MS = 1500;
+
 export const createTodoRoutes = (db: Db, log: ServerLogger): Router => {
   const router = Router();
+
+  // Users whose next save is made to fail, set by the Playground
+  const failNextSave = new Set<string>();
 
   const auth = (req: Request): AuthRequest['auth'] => (req as AuthRequest).auth;
 
@@ -19,6 +25,14 @@ export const createTodoRoutes = (db: Db, log: ServerLogger): Router => {
     if (!title) {
       log.warn('Validation failed', { field: 'title', reason: 'empty or not a string' });
       res.status(400).json({ error: 'title is required' });
+      return;
+    }
+    if (failNextSave.delete(userName)) {
+      // Simulated outage: the visitor sees a failed save, the cause is only in the logs
+      setTimeout(() => {
+        log.error('Todo not saved', { title, error: `Database timeout after ${DB_TIMEOUT_MS} ms` });
+        res.status(500).json({ error: 'could not save the todo' });
+      }, DB_TIMEOUT_MS);
       return;
     }
     const todo = db.create(userName, title);
@@ -61,6 +75,12 @@ export const createTodoRoutes = (db: Db, log: ServerLogger): Router => {
     const detail = 'Simulated server error from /api/todos/_demo/error';
     log.error('Simulated server error', { error: detail });
     res.status(500).json({ error: detail });
+  });
+
+  // Playground endpoint: the user's next save fails as if the database timed out.
+  router.post('/_demo/fail-next-save', (req, res) => {
+    failNextSave.add(auth(req).userName);
+    res.status(204).end();
   });
 
   return router;
