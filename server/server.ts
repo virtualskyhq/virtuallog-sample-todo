@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import path from 'path';
 import { createDb } from './db';
-import log from './log';
+import log, { forwardBrowserLog } from './log';
 import { createSessionStore, type Session } from './sessions';
 import { storage } from './context';
 import { createTodoRoutes } from './routes';
@@ -27,6 +27,22 @@ const findSession = (req: Request): { token: string; session: Session } | undefi
   const session = sessions.get(token);
   return session && { token, session };
 };
+
+// Logs from the browser. The page sends them here and the server passes them on
+// to VirtualLog with the API key, so the key never reaches the browser. This
+// route comes before the request log below, or every browser log would add one.
+app.post('/api/logs', (req: Request, res: Response) => {
+  const found = findSession(req);
+  if (!found) {
+    res.status(401).json({ error: 'missing, invalid or expired token' });
+    return;
+  }
+  if (!forwardBrowserLog(req.body, found.session)) {
+    res.status(400).json({ error: 'message and level are required' });
+    return;
+  }
+  res.status(204).end();
+});
 
 // Binds the session to AsyncLocalStorage, so every log call within this request
 // automatically carries userName + sessionId, then logs the request itself.

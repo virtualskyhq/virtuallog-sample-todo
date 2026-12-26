@@ -1,5 +1,5 @@
 import type { LogPayload } from '../shared/log-events';
-import { getContext } from './context';
+import { getContext, type RequestContext } from './context';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -35,6 +35,21 @@ if (!ENDPOINT || !API_KEY) {
   );
 }
 
+// Fire-and-forget: logging must never block or break the request path.
+const send = (payload: LogPayload): void => {
+  if (!ENDPOINT || !API_KEY) return;
+  fetch(ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': API_KEY,
+    },
+    body: JSON.stringify(payload),
+  }).catch(() => {
+    /* swallow — never let logging crash the request */
+  });
+};
+
 const emit = (level: LogLevel) => (message: string, params?: LogParams) => {
   const ctx = getContext();
   const payload: LogPayload = {
@@ -52,20 +67,26 @@ const emit = (level: LogLevel) => (message: string, params?: LogParams) => {
   // eslint-disable-next-line no-console
   console.log(JSON.stringify(payload));
 
-  // Forward to VirtualLog when configured. Fire-and-forget — logging must
-  // never block or break the request path.
-  if (ENDPOINT && API_KEY) {
-    fetch(ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': API_KEY,
-      },
-      body: JSON.stringify(payload),
-    }).catch(() => {
-      /* swallow — never let logging crash the request */
-    });
-  }
+  send(payload);
+};
+
+const LEVELS: readonly unknown[] = ['debug', 'info', 'warn', 'error'];
+
+// Passes on a log sent by the browser. Who it belongs to comes from the session,
+// not from the browser, so a page can't write logs in another user's name.
+// Returns false when the body is not a log.
+export const forwardBrowserLog = (body: unknown, session: RequestContext): boolean => {
+  if (typeof body !== 'object' || body === null) return false;
+  const entry = body as LogPayload;
+  if (typeof entry.message !== 'string' || !LEVELS.includes(entry.level)) return false;
+  send({
+    ...entry,
+    sessionId: session.sessionId,
+    userName: session.userName,
+    app: 'sample-todo',
+    module: 'client',
+  });
+  return true;
 };
 
 const log: ServerLogger = {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import log, { virtualLogDomain } from './log';
+import log from './log';
 import {
   hasIdentity,
   saveSession,
@@ -309,10 +309,7 @@ const TodoApp = ({ onLogout }: TodoAppProps) => {
       </section>
 
       <footer style={styles.footer}>
-        VirtualLog endpoint:{' '}
-        <code style={styles.code}>
-          {virtualLogDomain || 'not configured (console only)'}
-        </code>
+        Your VirtualLog server is set in the <code style={styles.code}>.env</code> file.
       </footer>
     </div>
   );
